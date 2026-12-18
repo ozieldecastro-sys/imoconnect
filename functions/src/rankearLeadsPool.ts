@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { exigirAdmin } from "./auth";
 /* =====================================================
    FUNÇÃO: RANQUEAR LEADS DO POOL
    Atualiza prioridadePool dos leads disponíveis
@@ -8,7 +9,8 @@ import { db, admin } from "./firebase";
 
 export const rankearLeadsPool = onCall(
   { region: "us-central1" },
-  async () => {
+  async (request) => {
+    exigirAdmin(request);
 
     const agora = admin.firestore.Timestamp.now();
 

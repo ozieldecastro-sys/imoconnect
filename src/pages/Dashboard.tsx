@@ -884,24 +884,6 @@ export default function Dashboard() {
     }
   }
 
-  async function adicionarSaldo() {
-    try {
-      if (!corretor?.id) return;
-
-      const adicionarCredito = httpsCallable(functions, "adicionarCredito");
-      const response: any = await adicionarCredito({
-        corretorId: corretor.id,
-        valor: 200,
-      });
-
-      alert(response.data.mensagem);
-      await buscarExtrato(false);
-      await sincronizarCorretor(false);
-    } catch (error: any) {
-      alert("Erro ao adicionar saldo: " + error.message);
-    }
-  }
-
   async function abrirExtrato() {
     await buscarExtrato(true);
   }
@@ -1111,7 +1093,6 @@ export default function Dashboard() {
       <div style={css.wrapper}>
         <DashboardHero
           corretor={corretor}
-          onAdicionarSaldo={adicionarSaldo}
           onAbrirMeusLeads={() => navigate("/meus-leads")}
           onAbrirExtrato={abrirExtrato}
           onLogout={handleLogout}
@@ -1146,7 +1127,7 @@ export default function Dashboard() {
                 </h3>
                 <p style={css.planoTexto}>
                   Você já opera no nível mais forte do corretor dentro da plataforma,
-                  com mais capacidade operacional, 48 horas de exclusividade e melhor
+                  com mais capacidade operacional, 96 horas de exclusividade e melhor
                   custo por lead para trabalhar conversão com mais margem.
                 </p>
               </div>
@@ -1217,7 +1198,7 @@ export default function Dashboard() {
 
               <div style={css.planoMiniCard}>
                 <div style={css.planoMiniLabel}>Exclusividade</div>
-                <div style={css.planoMiniValue}>48 horas por lead assumido</div>
+                <div style={css.planoMiniValue}>96 horas por lead assumido</div>
               </div>
 
               <div style={css.planoMiniCard}>
@@ -1606,7 +1587,7 @@ export default function Dashboard() {
               </div>
 
               <div style={css.upgradeCard}>
-                <h4 style={css.upgradeCardTitle}>48h de exclusividade</h4>
+                <h4 style={css.upgradeCardTitle}>96h de exclusividade</h4>
                 <p style={css.upgradeCardText}>
                   Mais tempo para abordagem e fechamento.
                 </p>

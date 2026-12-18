@@ -36,15 +36,21 @@ export const processarQuarentena = onSchedule(
 
       snapshot.docs.forEach((doc) => {
 
+        const data = doc.data();
+
         console.log("📩 Lead pronto para enquete:", doc.id);
 
         batch.update(doc.ref, {
 
           status: "aguardando_enquete",
+          motivoStatus: "fim_quarentena",
 
           enqueteEnviada: false,
           enqueteRespondida: false,
           enqueteEnviadaAt: null,
+
+          dataLiberadoQuarentena: agora,
+          proximaAcao: "enviar_enquete",
 
           updatedAt: agora,
         });

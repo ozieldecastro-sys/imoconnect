@@ -1,5 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { db } from "./firebase";
+import { db, admin } from "./firebase";
 
 interface LoginData {
   email: string;
@@ -23,7 +23,6 @@ export const loginCorretor = onCall(
       const querySnapshot = await db
         .collection("usuarios")
         .where("email", "==", email)
-        .where("senha", "==", senha)
         .limit(1)
         .get();
 
@@ -34,8 +33,22 @@ export const loginCorretor = onCall(
         );
       }
 
-      const doc = querySnapshot.docs[0];
-      const usuario = doc.data() || {};
+      const usuarioLegado = querySnapshot.docs[0].data() || {};
+
+      if (!usuarioLegado.senha) {
+        throw new HttpsError(
+          "unauthenticated",
+          "Conta ja migrada. Entre com email e senha normalmente."
+        );
+      }
+
+      if (usuarioLegado.senha !== senha) {
+        throw new HttpsError("unauthenticated", "Email ou senha incorretos.");
+      }
+
+      const docSnap = querySnapshot.docs[0];
+      const usuarioRef = db.collection("usuarios").doc(docSnap.id);
+      const usuario = docSnap.data() || {};
 
       if (usuario.ativo === false) {
         throw new HttpsError(
@@ -48,21 +61,82 @@ export const loginCorretor = onCall(
         .toString()
         .toLowerCase();
 
-      const plano =
+      let plano =
         tipoUsuario === "admin"
           ? "ADMIN"
           : (usuario.plano || "BASIC").toString().toUpperCase();
 
+      let planoStatus = (usuario.planoStatus || "ativo").toString().toLowerCase();
+      let planoIniciadoEm = usuario.planoIniciadoEm || null;
+      let planoExpiraEm = usuario.planoExpiraEm || null;
+      let planoOrigem = usuario.planoOrigem || null;
+
+      if (tipoUsuario !== "admin" && plano === "PRO" && planoExpiraEm) {
+        const agora = admin.firestore.Timestamp.now();
+        const expirou =
+          typeof planoExpiraEm.toMillis === "function" &&
+          planoExpiraEm.toMillis() <= agora.toMillis();
+
+        if (expirou) {
+          await usuarioRef.update({
+            plano: "BASIC",
+            planoStatus: "vencido",
+            atualizadoEm: agora,
+          });
+
+          plano = "BASIC";
+          planoStatus = "vencido";
+        }
+      }
+
+      // Migracao para o Firebase Authentication: cria/vincula a conta,
+      // grava as claims de identidade e apaga a senha em texto puro.
+      let authUser;
+      try {
+        authUser = await admin.auth().getUserByEmail(email);
+        await admin.auth().updateUser(authUser.uid, { password: senha });
+      } catch (erro: any) {
+        if (erro?.code !== "auth/user-not-found") throw erro;
+        authUser = await admin.auth().createUser({
+          email,
+          password: senha,
+          displayName: usuario.nome || undefined,
+        });
+      }
+
+      await admin.auth().setCustomUserClaims(authUser.uid, {
+        corretorId: docSnap.id,
+        admin: tipoUsuario === "admin",
+      });
+
+      await usuarioRef.update({
+        authUid: authUser.uid,
+        senha: admin.firestore.FieldValue.delete(),
+        atualizadoEm: admin.firestore.Timestamp.now(),
+      });
+
+      const customToken = await admin
+        .auth()
+        .createCustomToken(authUser.uid, {
+          corretorId: docSnap.id,
+          admin: tipoUsuario === "admin",
+        });
+
       return {
         sucesso: true,
+        customToken,
         message: "Login realizado com sucesso",
         corretor: {
-          id: doc.id,
+          id: docSnap.id,
           nome: usuario.nome || "",
           email: usuario.email || email,
           ativo: usuario.ativo !== false,
           plano,
           tipoUsuario,
+          planoStatus,
+          planoIniciadoEm,
+          planoExpiraEm,
+          planoOrigem,
         },
       };
     } catch (error: any) {

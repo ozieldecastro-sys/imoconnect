@@ -1,7 +1,8 @@
-export function calcularExpiracao(perfil: string) {
+// Regra oficial: exclusividade por plano (Basic 48h, Pro 96h).
+export function calcularExpiracao(plano: string) {
   const agora = new Date();
 
-  const horas = perfil === "Lead Prioritário" ? 48 : 24;
+  const horas = plano?.toUpperCase() === "PRO" ? 96 : 48;
 
   agora.setHours(agora.getHours() + horas);
 

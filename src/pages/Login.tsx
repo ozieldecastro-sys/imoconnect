@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { httpsCallable } from "firebase/functions";
-import { doc, getDoc } from "firebase/firestore";
+import { signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
-import { functions, db } from "../firebase";
+import { functions, auth } from "../firebase";
 
 type Corretor = {
   id?: string;
@@ -22,6 +22,7 @@ type Corretor = {
 type LoginResponse = {
   sucesso: boolean;
   message: string;
+  customToken?: string;
   corretor: Corretor;
 };
 
@@ -62,39 +63,18 @@ export default function Login() {
     }
 
     try {
-      const usuarioRef = doc(db, "usuarios", corretorSeguro.id);
-      const usuarioSnap = await getDoc(usuarioRef);
+      const obterPerfil = httpsCallable(functions, "obterPerfilCorretor");
+      const res = await obterPerfil({ corretorId: corretorSeguro.id });
+      const data = res.data as { corretor?: Corretor };
 
-      if (!usuarioSnap.exists()) {
+      if (!data?.corretor) {
         return corretorSeguro;
       }
 
-      const usuarioBanco = usuarioSnap.data();
-
-      return {
-        ...corretorSeguro,
-        nome: usuarioBanco.nome || corretorSeguro.nome || "Usuário",
-        email: usuarioBanco.email || corretorSeguro.email || "",
-        plano: usuarioBanco.plano || corretorSeguro.plano || "BASIC",
-        tipoUsuario:
-          usuarioBanco.tipoUsuario || corretorSeguro.tipoUsuario || "corretor",
-        ativo:
-          typeof usuarioBanco.ativo === "boolean"
-            ? usuarioBanco.ativo
-            : corretorSeguro.ativo,
-        qualificacaoConcluida:
-          typeof usuarioBanco.qualificacaoConcluida === "boolean"
-            ? usuarioBanco.qualificacaoConcluida
-            : corretorSeguro.qualificacaoConcluida,
-        planoStatus: usuarioBanco.planoStatus || "",
-        planoIniciadoEm: usuarioBanco.planoIniciadoEm || null,
-        planoExpiraEm: usuarioBanco.planoExpiraEm || null,
-        planoOrigem: usuarioBanco.planoOrigem || "",
-        ultimoPagamentoPlanoEm: usuarioBanco.ultimoPagamentoPlanoEm || null,
-      } as Corretor;
+      return montarCorretorSeguro({ ...corretorSeguro, ...data.corretor });
     } catch (error) {
       console.error(
-        "Erro ao enriquecer sessão com dados do Firestore. Mantendo dados base:",
+        "Erro ao carregar perfil do corretor. Mantendo dados base:",
         error
       );
       return corretorSeguro;
@@ -102,10 +82,11 @@ export default function Login() {
   }
 
   useEffect(() => {
-    async function validarSessaoExistente() {
+    const cancelar = onAuthStateChanged(auth, async (usuarioAuth) => {
       const corretorSalvo = localStorage.getItem("corretor");
 
-      if (!corretorSalvo) {
+      if (!usuarioAuth || !corretorSalvo) {
+        localStorage.removeItem("corretor");
         setValidandoSessao(false);
         return;
       }
@@ -124,9 +105,9 @@ export default function Login() {
       } finally {
         setValidandoSessao(false);
       }
-    }
+    });
 
-    validarSessaoExistente();
+    return cancelar;
   }, [navigate]);
 
   const handleLogin = async () => {
@@ -140,24 +121,52 @@ export default function Login() {
     try {
       setCarregando(true);
 
-      const login = httpsCallable(functions, "loginCorretor");
-      const res = await login({ email: email.trim(), senha });
-      const data = res.data as LoginResponse;
+      let corretorBase: Corretor | null = null;
 
-      if (data?.sucesso) {
-        const corretorBase = montarCorretorSeguro(data.corretor);
-        const corretorAtualizado = await enriquecerCorretorComFirestore(corretorBase);
+      try {
+        const credencial = await signInWithEmailAndPassword(
+          auth,
+          email.trim(),
+          senha
+        );
+        const token = await credencial.user.getIdTokenResult();
+        const corretorId = String(token.claims.corretorId || "");
 
-        localStorage.setItem("corretor", JSON.stringify(corretorAtualizado));
-        setMsg(data.message || "Login realizado com sucesso.");
+        if (!corretorId) {
+          throw new Error("Sessao sem vinculo com corretor.");
+        }
 
-        setTimeout(() => {
-          navigate("/dashboard");
-        }, 500);
-        return;
+        corretorBase = montarCorretorSeguro({
+          id: corretorId,
+          email: email.trim(),
+        });
+      } catch {
+        // Conta ainda nao migrada: o backend confere a senha antiga,
+        // cria a conta no Firebase Auth, apaga a senha em texto puro
+        // e devolve um token de acesso.
+        const login = httpsCallable(functions, "loginCorretor");
+        const res = await login({ email: email.trim(), senha });
+        const data = res.data as LoginResponse;
+
+        if (!data?.sucesso || !data.customToken) {
+          setMsg("Não foi possível realizar o login.");
+          return;
+        }
+
+        await signInWithCustomToken(auth, data.customToken);
+        corretorBase = montarCorretorSeguro(data.corretor);
       }
 
-      setMsg("Não foi possível realizar o login.");
+      const corretorAtualizado = await enriquecerCorretorComFirestore(
+        corretorBase
+      );
+
+      localStorage.setItem("corretor", JSON.stringify(corretorAtualizado));
+      setMsg("Login realizado com sucesso.");
+
+      setTimeout(() => {
+        navigate("/dashboard");
+      }, 500);
     } catch (error: any) {
       const mensagem =
         error?.message ||

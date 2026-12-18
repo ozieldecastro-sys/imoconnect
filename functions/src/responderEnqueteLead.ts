@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { exigirAutenticacao } from "./auth";
 /**
  * FUNÇÃO: responderEnqueteLead
  * Processa resposta da enquete enviada ao cliente.
@@ -12,6 +13,7 @@ import { db, admin } from "./firebase";
 export const responderEnqueteLead = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirAutenticacao(request);
 
     try {
 

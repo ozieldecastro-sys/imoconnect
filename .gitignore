@@ -75,3 +75,8 @@ functions/src/firebase-export-*/
 # ARQUIVOS LOCAIS QUE NÃO DEVEM SUBIR
 # =========================
 functions/.runtimeconfig.json
+# Credenciais (reforco)
+*adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+functions/.env*

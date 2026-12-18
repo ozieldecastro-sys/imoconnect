@@ -4,7 +4,6 @@ import { getPlano, isAdmin } from "./dashboardUtils";
 
 type DashboardHeroProps = {
   corretor: Corretor | null;
-  onAdicionarSaldo: () => void;
   onAbrirMeusLeads: () => void;
   onAbrirExtrato: () => void;
   onLogout: () => void;
@@ -12,7 +11,6 @@ type DashboardHeroProps = {
 
 export default function DashboardHero({
   corretor,
-  onAdicionarSaldo,
   onAbrirMeusLeads,
   onAbrirExtrato,
   onLogout,
@@ -144,9 +142,6 @@ export default function DashboardHero({
         </div>
 
         <div style={styles.heroActions}>
-          <button onClick={onAdicionarSaldo} style={styles.primaryButton}>
-            + Adicionar R$ 200
-          </button>
 
           <button onClick={onAbrirMeusLeads} style={styles.secondaryHeroButton}>
             Meus Leads

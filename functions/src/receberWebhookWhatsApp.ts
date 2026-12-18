@@ -1,11 +1,13 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { db } from "./firebase";
 
+import { WHATSAPP_WEBHOOK_TOKEN, webhookAutorizado } from "./webhookAuth";
 function normalizarTelefone(telefone: string): string {
   return telefone.replace(/\D/g, "");
 }
 
-export const receberWebhookWhatsApp = onRequest(async (req, res) => {
+export const receberWebhookWhatsApp = onRequest({ secrets: [WHATSAPP_WEBHOOK_TOKEN] }, async (req, res) => {
+    if (!webhookAutorizado(req)) { res.status(401).json({ error: "Nao autorizado" }); return; }
   try {
     const body = req.body;
 
@@ -49,6 +51,7 @@ export const receberWebhookWhatsApp = onRequest(async (req, res) => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "x-webhook-token": WHATSAPP_WEBHOOK_TOKEN.value(),
           },
           body: JSON.stringify({
             leadId,

@@ -594,14 +594,14 @@ export function getNivelStyles(nivel?: string) {
 export function getPrecoOriginalPorNivel(nivel?: string): number | null {
   switch ((nivel || "").toLowerCase()) {
     case "oportunidade":
-      return 10;
+      return 12;
     case "qualificado":
     case "quente":
       return 25;
     case "prioritario":
     case "prioritário":
     case "pronto":
-      return 50;
+      return 45;
     default:
       return null;
   }
@@ -612,7 +612,7 @@ export function getPrecoPorPlano(nivel?: string, plano?: string): number | null 
 
   switch ((nivel || "").toLowerCase()) {
     case "oportunidade":
-      return planoUpper === "PRO" ? 7 : 10;
+      return planoUpper === "PRO" ? 7 : 12;
 
     case "qualificado":
     case "quente":
@@ -621,7 +621,7 @@ export function getPrecoPorPlano(nivel?: string, plano?: string): number | null 
     case "prioritario":
     case "prioritário":
     case "pronto":
-      return planoUpper === "PRO" ? 30 : 50;
+      return planoUpper === "PRO" ? 30 : 45;
 
     default:
       return null;

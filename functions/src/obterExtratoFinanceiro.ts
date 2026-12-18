@@ -1,9 +1,11 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db } from "./firebase";
 
+import { exigirProprioCorretor } from "./auth";
 export const obterExtratoFinanceiro = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirProprioCorretor(request, request.data?.corretorId);
     try {
       const { corretorId } = request.data || {};
 

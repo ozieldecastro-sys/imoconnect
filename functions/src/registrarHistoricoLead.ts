@@ -1,9 +1,11 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { admin, db } from "./firebase";
 
+import { exigirAutenticacao } from "./auth";
 export const registrarHistoricoLead = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirAutenticacao(request);
     const { leadId, evento, corretorId, dados } = request.data || {};
 
     if (!leadId) {

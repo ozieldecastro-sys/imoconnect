@@ -1,6 +1,7 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { WHATSAPP_WEBHOOK_TOKEN, webhookAutorizado } from "./webhookAuth";
 function normalizarResposta(valor: unknown): "SIM" | "NAO" | null {
   const texto = String(valor || "")
     .trim()
@@ -14,7 +15,8 @@ function normalizarResposta(valor: unknown): "SIM" | "NAO" | null {
   return null;
 }
 
-export const normalizarCamposEnquete = onRequest(async (_req, res) => {
+export const normalizarCamposEnquete = onRequest({ secrets: [WHATSAPP_WEBHOOK_TOKEN] }, async (req, res) => {
+    if (!webhookAutorizado(req)) { res.status(401).json({ error: "Nao autorizado" }); return; }
   try {
     const snapshot = await db.collection("leads").get();
 

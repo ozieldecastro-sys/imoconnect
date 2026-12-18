@@ -12,6 +12,7 @@ export { buscarTodosLeads } from "./buscarTodosLeads";
 export { normalizarLeadsAntigos } from "./normalizarLeadsAntigos";
 export { buscarMeusLeads } from "./buscarMeusLeads";
 export { obterLeadPorId } from "./obterLeadPorId";
+export { registrarAcaoLead } from "./registrarAcaoLead";
 export { atualizarStatusCRM } from "./atualizarStatusCRM";
 
 // =============================
@@ -46,11 +47,27 @@ export { obterExtratoFinanceiro } from "./obterExtratoFinanceiro";
 export { loginCorretor } from "./loginCorretor";
 export { obterPerfilCorretor } from "./obterPerfilCorretor";
 export { upgradePlanoCorretor } from "./upgradePlanoCorretor";
+
+// SANDBOX ASAAS
 export { criarCheckoutProAsaasSandbox } from "./criarCheckoutProAsaasSandbox";
 export { receberWebhookAsaasSandbox } from "./receberWebhookAsaasSandbox";
+
+// PRODUÇÃO ASAAS
+export { criarCheckoutProAsaas } from "./criarCheckoutProAsaas";
+export { receberWebhookAsaas } from "./receberWebhookAsaas";
+
+// TESTE DE VALIDAÇÃO DE SAQUE
+export { validarSaqueAsaasTeste } from "./validarSaqueAsaasTeste";
 
 // =============================
 // RANKING
 // =============================
 export { gerarRankingDiario } from "./gerarRankingDiario";
 export { rankearLeadsPool } from "./rankearLeadsPool";
+
+// =============================
+// AGENTES DE IA (NOVO)
+// =============================
+export { qualificarLeadComIA } from "./qualificarLeadComIA";
+export { gerarPerguntasPersonalizadasIA } from "./gerarPerguntasPersonalizadasIA";
+export { analisarContextoConversaIA } from "./analisarContextoConversaIA";

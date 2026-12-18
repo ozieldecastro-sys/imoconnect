@@ -4,6 +4,8 @@ import CaptureLead from "./pages/CaptureLead";
 import Login from "./pages/Login";
 import Extrato from "./pages/Extrato";
 import Planos from "./pages/Planos";
+import MeusLeads from "./pages/MeusLeads";
+import LeadDetalhes from "./pages/LeadDetalhes";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
 
@@ -42,6 +44,26 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* 📂 Meus Leads */}
+      <Route
+        path="/meus-leads"
+        element={
+          <ProtectedRoute>
+            <MeusLeads />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* 👤 Detalhes do Lead */}
+      <Route
+        path="/lead/:id"
+        element={
+          <ProtectedRoute>
+            <LeadDetalhes />
           </ProtectedRoute>
         }
       />

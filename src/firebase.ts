@@ -3,6 +3,7 @@
 import { initializeApp } from "firebase/app";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { getFirestore } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
 
 /* =====================================================
    🔐 CONFIGURAÇÃO OFICIAL DO PROJETO
@@ -28,6 +29,8 @@ const app = initializeApp(firebaseConfig);
 ===================================================== */
 
 export const db = getFirestore(app);
+
+export const auth = getAuth(app);
 
 // Região das Cloud Functions
 export const functions = getFunctions(app, "us-central1");

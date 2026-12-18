@@ -1,9 +1,93 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { exigirProprioCorretor } from "./auth";
+function resolverPlanoEfetivo(
+  corretor: any,
+  agora: FirebaseFirestore.Timestamp
+) {
+  const tipoUsuario = String(corretor.tipoUsuario || "corretor").toLowerCase();
+
+  if (tipoUsuario === "admin") {
+    return {
+      planoEfetivo: "ADMIN",
+      planoStatusEfetivo: "ativo",
+      expirou: false,
+    };
+  }
+
+  const planoAtual = String(corretor.plano || "BASIC").toUpperCase();
+  const planoStatus = String(corretor.planoStatus || "ativo").toLowerCase();
+  const planoExpiraEm = corretor.planoExpiraEm || null;
+
+  if (planoAtual !== "PRO") {
+    return {
+      planoEfetivo: "BASIC",
+      planoStatusEfetivo: planoStatus,
+      expirou: false,
+    };
+  }
+
+  if (planoStatus !== "ativo") {
+    return {
+      planoEfetivo: "BASIC",
+      planoStatusEfetivo: planoStatus,
+      expirou: true,
+    };
+  }
+
+  if (
+    planoExpiraEm &&
+    typeof planoExpiraEm.toMillis === "function" &&
+    planoExpiraEm.toMillis() <= agora.toMillis()
+  ) {
+    return {
+      planoEfetivo: "BASIC",
+      planoStatusEfetivo: "vencido",
+      expirou: true,
+    };
+  }
+
+  return {
+    planoEfetivo: "PRO",
+    planoStatusEfetivo: "ativo",
+    expirou: false,
+  };
+}
+
+function obterHorasExclusividade(planoEfetivo: string): number {
+  if (planoEfetivo === "PRO") return 96;
+  if (planoEfetivo === "BASIC") return 48;
+  return 48;
+}
+
+
+// Regra oficial de precos por categoria e plano:
+// Oportunidade: Basic R$ 12 / Pro R$ 7
+// Qualificado (Quente): Basic R$ 25 / Pro R$ 15
+// Prioritario (Pronto): Basic R$ 45 / Pro R$ 30
+function obterPrecoLead(nivelLead: unknown, planoEfetivo: string): number {
+  const nivel = String(nivelLead || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  const tabela: Record<string, { basic: number; pro: number }> = {
+    oportunidade: { basic: 12, pro: 7 },
+    qualificado: { basic: 25, pro: 15 },
+    quente: { basic: 25, pro: 15 },
+    prioritario: { basic: 45, pro: 30 },
+    pronto: { basic: 45, pro: 30 },
+  };
+
+  const precos = tabela[nivel] || tabela.oportunidade;
+  return planoEfetivo === "PRO" ? precos.pro : precos.basic;
+}
+
 export const assumirInteresse = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirProprioCorretor(request, request.data?.corretorId);
     const { leadId, corretorId } = request.data || {};
 
     if (!leadId || !corretorId) {
@@ -34,44 +118,62 @@ export const assumirInteresse = onCall(
       const corretor = corretorSnap.data() || {};
       const leadAtual = leadSnap.data() || {};
 
-      /* ==========================================
-         VALIDAÇÃO CORRETOR
-      ========================================== */
-
       if (!corretor.ativo) {
         throw new HttpsError("permission-denied", "Corretor inativo");
       }
 
-      const plano = (corretor.plano || "BASIC").toUpperCase();
-      const nivelLead = leadAtual.nivelLead || "Oportunidade";
+      const { planoEfetivo, expirou } = resolverPlanoEfetivo(corretor, agora);
 
-      /* ==========================================
-         REGRA DE PLANO (RO-15)
-      ========================================== */
-
-      if (plano === "BASIC" && nivelLead !== "Oportunidade") {
-        throw new HttpsError(
-          "permission-denied",
-          "Seu plano permite apenas leads Oportunidade"
-        );
+      if (expirou) {
+        transaction.update(corretorRef, {
+          plano: "BASIC",
+          planoStatus: "vencido",
+          atualizadoEm: agora,
+        });
       }
 
-      /* ==========================================
-         LEAD DISPONÍVEL?
-      ========================================== */
+      if (planoEfetivo !== "ADMIN") {
+        const statusAtivos = ["assumido", "em_atendimento", "reservado"];
+        const consultas = await Promise.all(
+          statusAtivos.map((status) =>
+            transaction.get(
+              db
+                .collection("leads")
+                .where("corretorId", "==", corretorId)
+                .where("status", "==", status)
+            )
+          )
+        );
+
+        const leadIdsAtivos = new Set<string>();
+
+        consultas.forEach((snapshot) => {
+          snapshot.forEach((doc) => {
+            leadIdsAtivos.add(doc.id);
+          });
+        });
+
+        const quantidadeLeadsAtivos = leadIdsAtivos.size;
+        const limiteAtivo = planoEfetivo === "PRO" ? 10 : 1;
+
+        if (quantidadeLeadsAtivos >= limiteAtivo) {
+          throw new HttpsError(
+            "failed-precondition",
+            planoEfetivo === "BASIC"
+              ? "Você já atingiu o limite operacional do plano BASIC. No BASIC é possível manter 1 lead ativo por vez. Faça upgrade para o PRO para ampliar sua capacidade operacional."
+              : "Você atingiu o limite de leads ativos do seu plano PRO."
+          );
+        }
+      }
 
       if (leadAtual.status !== "disponivel") {
         return {
           sucesso: false,
           mensagem: "Lead indisponível",
-          corretorAtual: leadAtual.corretorAtual ?? null,
+          corretorAtual: leadAtual.corretorId ?? null,
           expiresAt: leadAtual.expiresAt ?? null,
         };
       }
-
-      /* ==========================================
-         RO-05 BLOQUEIO PERMANENTE
-      ========================================== */
 
       const corretoresBloqueados = leadAtual.corretoresBloqueados || [];
 
@@ -82,22 +184,15 @@ export const assumirInteresse = onCall(
         );
       }
 
-      /* ==========================================
-         FINANCEIRO
-      ========================================== */
-
-      const precoLead = leadAtual.precoLead ?? 0;
+      const precoLead = obterPrecoLead(leadAtual.nivelLead, planoEfetivo);
       const saldoAtual = corretor.saldoAtual ?? 0;
       const totalDebitado = corretor.totalDebitado ?? 0;
 
       let saldoPosterior = saldoAtual;
 
-      if (plano !== "ADMIN") {
+      if (planoEfetivo !== "ADMIN") {
         if (saldoAtual < precoLead) {
-          throw new HttpsError(
-            "failed-precondition",
-            "Saldo insuficiente"
-          );
+          throw new HttpsError("failed-precondition", "Saldo insuficiente");
         }
 
         saldoPosterior = saldoAtual - precoLead;
@@ -122,48 +217,60 @@ export const assumirInteresse = onCall(
           criadoEm: agora,
         });
       } else {
-        // ADMIN não paga
         transaction.update(corretorRef, {
           leadsRecebidos: (corretor.leadsRecebidos || 0) + 1,
           atualizadoEm: agora,
         });
       }
 
-      /* ==========================================
-         EXCLUSIVIDADE
-      ========================================== */
-
-      let horasExclusividade = 24;
-      if (plano === "PRO") horasExclusividade = 48;
+      const horasExclusividade = obterHorasExclusividade(planoEfetivo);
 
       const expiresAt = admin.firestore.Timestamp.fromMillis(
         agora.toMillis() + horasExclusividade * 60 * 60 * 1000
       );
 
-      /* ==========================================
-         UPDATE LEAD
-      ========================================== */
-
       transaction.update(leadRef, {
-        status: "em_atendimento",
+        status: "assumido",
+        statusCRM: "novo_atendimento",
+        corretorId,
         corretorAtual: corretorId,
+        claimedAt: agora,
         assumedAt: agora,
-        expiresAt: expiresAt,
+        expiresAt,
+        dataSaidaPool: agora,
+        valorPagoLead: planoEfetivo === "ADMIN" ? 0 : precoLead,
+        updatedAt: agora,
         atualizadoEm: agora,
       });
 
-      /* ==========================================
-         REMOVE DO POOL
-      ========================================== */
-
       transaction.delete(leadsDisponiveisRef);
+
+      const historicoRef = leadRef.collection("historico").doc();
+
+      transaction.set(historicoRef, {
+        tipo: "assuncao",
+        descricao:
+          planoEfetivo === "PRO"
+            ? "Lead assumido com exclusividade de 96 horas"
+            : planoEfetivo === "BASIC"
+              ? "Lead assumido com exclusividade de 48 horas"
+              : "Lead assumido por administrador",
+        corretorId,
+        planoEfetivo,
+        horasExclusividade,
+        precoLead: planoEfetivo === "ADMIN" ? 0 : precoLead,
+        createdAt: agora,
+      });
 
       return {
         sucesso: true,
-        mensagem: "Lead assumido",
+        mensagem: "Lead assumido com sucesso",
         saldoRestante: saldoPosterior,
-        precoPago: plano === "ADMIN" ? 0 : precoLead,
+        precoPago: planoEfetivo === "ADMIN" ? 0 : precoLead,
         expiresAt,
+        statusCRM: "novo_atendimento",
+        planoEfetivo,
+        horasExclusividade,
       };
     });
 

@@ -2,9 +2,11 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 import { FieldValue } from "firebase-admin/firestore";
 
+import { exigirProprioCorretor } from "./auth";
 export const claimNextLead = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirProprioCorretor(request, request.data?.corretorId);
 
     const { corretorId } = request.data;
 

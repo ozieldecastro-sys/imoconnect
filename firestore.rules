@@ -1,9 +1,18 @@
 rules_version = '2';
 
+// Regra oficial de seguranca: o aplicativo nao acessa o banco diretamente.
+// Toda leitura/escrita passa pelas Cloud Functions (Admin SDK), que exigem
+// login no Firebase Authentication e conferem a identidade do corretor.
+// Unica excecao: a lista de bairros, somente leitura para quem esta logado.
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /bairros/{bairroId} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
     }
   }
 }

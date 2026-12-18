@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 
+import { exigirProprioCorretor } from "./auth";
 /*
 =====================================================
 FUNÇÃO DESCONTINUADA
@@ -23,7 +24,8 @@ Esta função foi desativada para evitar uso acidental.
 
 export const encerrarInteresse = onCall(
   { region: "us-central1" },
-  async () => {
+  async (request) => {
+    exigirProprioCorretor(request, request.data?.corretorId);
     throw new HttpsError(
       "failed-precondition",
       "Função encerrarInteresse desativada na nova arquitetura do ImoConnect."

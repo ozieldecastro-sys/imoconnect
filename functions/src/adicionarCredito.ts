@@ -1,9 +1,11 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { exigirAdmin } from "./auth";
 export const adicionarCredito = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirAdmin(request);
     try {
       const { corretorId, valor } = request.data;
 

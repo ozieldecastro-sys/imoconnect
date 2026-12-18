@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, admin } from "./firebase";
 
+import { exigirProprioCorretor } from "./auth";
 interface ObterPerfilData {
   corretorId: string;
 }
@@ -8,6 +9,7 @@ interface ObterPerfilData {
 export const obterPerfilCorretor = onCall(
   { region: "us-central1" },
   async (request) => {
+    exigirProprioCorretor(request, request.data?.corretorId);
     try {
       const { data } = request;
       const { corretorId } = (data || {}) as ObterPerfilData;

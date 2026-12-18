@@ -1,9 +1,11 @@
 import { onCall } from "firebase-functions/v2/https";
 import { db } from "./firebase";
 
+import { exigirAdmin } from "./auth";
 export const buscarTodosLeads = onCall(
   { region: "us-central1" },
-  async () => {
+  async (request) => {
+    exigirAdmin(request);
     try {
       const snapshot = await db.collection("leads").get();
 
